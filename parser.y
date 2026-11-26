@@ -229,22 +229,22 @@ yy14:
 bool mpz_expression_parse(mpz_t n, char *str)
 {
  gmp_expr_valid = true;
-// check a valid single number
+ // check a valid single number
  int v = number_parse(str);
  if (!v) v = mpz_set_str(n, str, 0); 
-if (v) 
-{
-// check an expression
- for (unsigned i = 0; i < STACK_SIZE; i++) { mpz_init(stack[i]); }
- stack_ptr = stack[0];
-gmp_expr_lex_init(str);
- yyparse();
- bool valid = gmp_expr_lex_terminate();
- mpz_set(n , stack[0]);
- for (unsigned i = 0; i < STACK_SIZE; i++) { mpz_clear (stack[i]); }
- if (!valid) yyerror("expression is not valid"); 
-}
-return gmp_expr_valid;
+ if (v) 
+ {
+   // check an expression
+   for (unsigned i = 0; i < STACK_SIZE; i++) { mpz_init(stack[i]); }
+   stack_ptr = stack[0];
+   gmp_expr_lex_init(str);
+   yyparse();
+   bool valid = gmp_expr_lex_terminate();
+   mpz_set(n , stack[0]);
+   for (unsigned i = 0; i < STACK_SIZE; i++) { mpz_clear (stack[i]); }
+   if (!valid) yyerror("expression is not valid"); 
+ }
+ return gmp_expr_valid;
 }
 
 int yyerror(const char *s)

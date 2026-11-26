@@ -38,3 +38,4 @@ void mpz_mod_div2(mpz_t r, struct mod_precompute_t *p);
 void mpz_mod_to_montg(mpz_t v, struct mod_precompute_t *p);
 void mpz_mod_from_montg(mpz_t v, mpz_t tmp, struct mod_precompute_t *p);
 void mpz_mod_slow_reduce(mpz_t x, struct mod_precompute_t *p);
+void mpz_mod_pow(mpz_t r, mpz_t a, mpz_t e, mpz_t tmp, struct mod_precompute_t *p);

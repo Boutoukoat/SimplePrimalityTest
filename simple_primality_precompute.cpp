@@ -54,38 +54,68 @@ static bool mpz_isrepunit(mpz_t n, mpz_t tmp, uint64_t *pB, uint64_t *pN, int64_
     for (B = 3; B < 32; B++)
     {
         uint64_t B4 = mpz_mod_ui(tmp, n, B * B * B * B);
-        if (B4 != ((B + 1) * B + 1) * B + 1)
+        if (B4 == ((B + 1) * B + 1) * B + 1)
         {
-            // not a repunit signature
-            continue;
+            // a repunit signature  (b^n-1)/(b-1)
+            // compute the log of B^N, i.e. find N
+            mpz_mul_ui(tmp, n, B - 1);
+            mpz_add_ui(tmp, tmp, 1);
+            double ld = mpz_log(tmp);
+            double lb = log((double)B);
+            N = (uint64_t)floor(ld / lb + 0.5);
+            if (N < 3)
+            {
+                // exponent is too small
+                break;
+            }
+            // rebuild the modulus to check the accuracy of B and N
+            mpz_set_ui(tmp, B);
+            mpz_pow_ui(tmp, tmp, N);
+            mpz_sub_ui(tmp, tmp, 1);
+            mpz_div_ui(tmp, tmp, B - 1);
+            if (mpz_cmp(n, tmp) != 0)
+            {
+                // not the right number
+                break;
+            }
+            found = true;
+            *pB = B;
+            *pN = N;
+            *pSign = -1;
+            break;
         }
-        // compute the log of B^N, i.e. find N
-        mpz_mul_ui(tmp, n, B - 1);
-        mpz_add_ui(tmp, tmp, 1);
-        double ld = mpz_log(tmp);
-        double lb = log((double)B);
-        N = (uint64_t)floor(ld / lb + 0.5);
-        if (N < 3)
+        else if (B4 == (((B - 1) * B + 1) * B - 1) * B + 1)
         {
-            // exponent is too small
-            continue;
+            // a repunit signature   (b^n+1) / (b+1)
+            // compute the log of B^N, i.e. find N
+            mpz_mul_ui(tmp, n, B + 1);
+            mpz_sub_ui(tmp, tmp, 1);
+            double ld = mpz_log(tmp);
+            double lb = log((double)B);
+            N = (uint64_t)floor(ld / lb + 0.5);
+            if (N < 5 || (N & 1) == 0)
+            {
+                // exponent is too small or even
+                break;
+            }
+            // rebuild the modulus to check the accuracy of B and N
+            mpz_set_ui(tmp, B);
+            mpz_pow_ui(tmp, tmp, N);
+            mpz_add_ui(tmp, tmp, 1);
+            mpz_div_ui(tmp, tmp, B + 1);
+            if (mpz_cmp(n, tmp) != 0)
+            {
+                // not the right number
+                break;
+            }
+            found = true;
+            *pB = B;
+            *pN = N;
+            *pSign = +1;
+            break;
         }
-        // rebuild the modulus to check the accuracy of B and N
-        mpz_set_ui(tmp, B);
-        mpz_pow_ui(tmp, tmp, N);
-        mpz_sub_ui(tmp, tmp, 1);
-        mpz_div_ui(tmp, tmp, B - 1);
-        if (mpz_cmp(n, tmp) != 0)
-        {
-            // not the right number
-            continue;
-        }
-        found = true;
-        *pB = B;
-        *pN = N;
-        *pSign = -1;
-        break;
     }
+
     return found;
 }
 
@@ -216,7 +246,8 @@ struct mod_precompute_t *mpz_mod_precompute(mpz_t n, uint64_t log2a, bool verbos
             {
                 printf("Repunit (%lu^%lu%s1)/(%lu%s1)\n", B, N, (sign > 0 ? "+" : "-"), B, (sign > 0 ? "+" : "-"));
                 printf("Not yet optimized\n");
-                // TODO : ifigure out a modular reduction mod B^N
+                // TODO figure out a modular reduction mod B^N
+                // (when n is 2, the case is simple)
             }
         }
     }
@@ -476,5 +507,55 @@ void mpz_mod_slow_reduce(mpz_t x, struct mod_precompute_t *p)
         {
             mpz_sub(x, x, p->m);
         }
+    }
+}
+
+// r = a^e mod p->m
+void mpz_mod_pow(mpz_t r, mpz_t a, mpz_t e, mpz_t tmp, struct mod_precompute_t *p)
+{
+    if (p->special_case)
+    {
+        // modulus with valid precomputation
+        uint64_t bits = mpz_sizeinbase(e, 2) - 1;
+        mpz_t b;
+        mpz_init_set(b, a);
+        mpz_mod_to_montg(b, p);
+        mpz_set(r, b);
+        if (mpz_cmp_ui(b, 2) == 0)
+        {
+            // 2^e mod p->m , with fast reduction
+            while (bits--)
+            {
+                mpz_mul(r, r, r);
+                if (mpz_tstbit(e, bits))
+                {
+                    mpz_mul_2exp(r, r, 1);
+                }
+                mpz_mod_fast_reduce(r, tmp, p);
+            }
+        }
+        else
+        {
+            // a^e mod p->m , with fast reduction
+            while (bits--)
+            {
+                mpz_mul(r, r, r);
+                mpz_mod_fast_reduce(r, tmp, p);
+                if (mpz_tstbit(e, bits))
+                {
+                    mpz_mul(r, r, b);
+                    mpz_mod_fast_reduce(r, tmp, p);
+                }
+            }
+        }
+        mpz_mod_from_montg(r, tmp, p);
+        mpz_mod_slow_reduce(r, p);
+        mpz_clear(b);
+    }
+    else
+    {
+        // no modulus precomputation, use default modexp from gmp
+        // r = a^e mod m
+        mpz_powm(r, a, e, p->m);
     }
 }
