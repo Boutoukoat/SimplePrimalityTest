@@ -288,6 +288,7 @@ struct mod_precompute_t *mpz_mod_precompute(mpz_t n, uint64_t log2a, bool verbos
         {
             printf("Modular reduction not optimized\n");
         }
+        fflush(stdout);
     }
     return p;
 }
@@ -516,27 +517,61 @@ void mpz_mod_pow(mpz_t r, mpz_t a, mpz_t e, mpz_t tmp, struct mod_precompute_t *
     if (p->special_case)
     {
         // modulus with valid precomputation
-        uint64_t bits = mpz_sizeinbase(e, 2) - 1;
         mpz_t b;
-        mpz_init_set(b, a);
+        mpz_init(b);
+        mpz_set(b, a);
         mpz_mod_to_montg(b, p);
         mpz_set(r, b);
-        if (mpz_cmp_ui(b, 2) == 0)
+        if (mpz_sizeinbase(a, 2) < 64)
         {
-            // 2^e mod p->m , with fast reduction
-            while (bits--)
+            uint64_t small_a = mpz_get_ui(a);
+            if (small_a == 2)
             {
-                mpz_mul(r, r, r);
-                if (mpz_tstbit(e, bits))
+                // 2^e mod p->m , with fast reduction and NAF
+                mpz_t e1, e3;
+                mpz_inits(e1, e3, 0);
+                mpz_mul_ui(e3, e, 3);
+                mpz_xor(e1, e3, e);
+                uint64_t bits = mpz_sizeinbase(e1, 2) - 1;
+                while (bits-- > 1)
                 {
-                    mpz_mul_2exp(r, r, 1);
+                    mpz_mul(r, r, r);
+                    if (mpz_tstbit(e1, bits))
+                    {
+                        if (mpz_tstbit(e3, bits))
+                        {
+                            // NAF +1
+                            mpz_mul_2exp(r, r, 1);
+                        }
+                        else
+                        {
+                            // NAF -1
+                            mpz_mod_div2(r, p);
+                        }
+                    }
+                    mpz_mod_fast_reduce(r, tmp, p);
                 }
-                mpz_mod_fast_reduce(r, tmp, p);
+                mpz_clears(e1, e3, 0);
+            }
+            else
+            {
+                // small_a^e mod p->m , with fast reduction
+                uint64_t bits = mpz_sizeinbase(e, 2) - 1;
+                while (bits--)
+                {
+                    mpz_mul(r, r, r);
+                    if (mpz_tstbit(e, bits))
+                    {
+                        mpz_mul_ui(r, r, small_a);
+                    }
+                    mpz_mod_fast_reduce(r, tmp, p);
+                }
             }
         }
         else
         {
             // a^e mod p->m , with fast reduction
+            uint64_t bits = mpz_sizeinbase(e, 2) - 1;
             while (bits--)
             {
                 mpz_mul(r, r, r);

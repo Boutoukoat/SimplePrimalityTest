@@ -866,6 +866,20 @@ static int mpz_minus_one_kronecker(mpz_t n)
     return (mpz_get_ui(n) & 2) ? -1 : 1;
 }
 
+// kronecker(n, sgn*m)
+static int mpz_jacobi_si(mpz_t n, int sgn, uint64_t m, mpz_t tmp)
+{
+
+    uint64_t nm = mpz_mod_ui(tmp, n, 4 * m);
+    int j = uint64_jacobi(m, nm);
+    if (j == 0)
+    {
+        return 0;
+    }
+    j *= sgn < 0 ? mpz_minus_one_kronecker(n) : 1;
+    return j;
+}
+
 // modular exponentiation a^e mod m
 // assume e > 0, m > 0
 static uint64_t pow_mod(uint64_t a, uint64_t e, uint64_t m)
@@ -1157,10 +1171,9 @@ static bool uint64_strong_lucas(uint64_t n, bool verbose = false)
     {
         // U, V  = U * V, (U * U * d + V * V ) /2
         nU = (sgn < 0) ? n - U : U;
-        ttmp = (uint128_t)nU * U;
+        tmp = mulmod(nU, U, n);
         U = mulmod(U, V, n);
 
-        tmp = longlongmod(ttmp, n);
         ttmp = (uint128_t)tmp * D + (uint128_t)V * V;
         ttmp += (ttmp & 1) ? n : 0;
         V = longlongmod(ttmp >> 1, n);
@@ -1181,21 +1194,18 @@ static bool mpz_strong_lucas(mod_precompute_t *p, bool verbose = false)
     int j;
     int sgn = 1;
     bool r = false;
-    uint64_t nn;
     mpz_t ignore;
     mpz_init(ignore);
 
     // process the sequence 5, -7, 9, -11, 13, -15 .....
     while (1)
     {
-        nn = mpz_mod_ui(ignore, p->m, 4 * d);
-        j = uint64_jacobi(d, nn);
+        j = mpz_jacobi_si(p->m, sgn, d, ignore);
         if (j == 0)
         {
             mpz_clear(ignore);
             return false; // composite
         }
-        j *= sgn < 0 ? mpz_minus_one_kronecker(p->m) : 1;
         if (j == -1)
         {
             break; // quadratic non-residue
@@ -1210,8 +1220,8 @@ static bool mpz_strong_lucas(mod_precompute_t *p, bool verbose = false)
         printf("Test lucas sequence with D=%s%lu\n", sgn < 0 ? "-" : "+", d);
     }
 
-    mpz_t e, e3, tmp, U, V;
-    mpz_inits(e, e3, tmp, U, V, 0);
+    mpz_t e, e3, tmp, U, V, one;
+    mpz_inits(e, e3, tmp, U, V, one, 0);
     d *= sgn;
     q = (1 - d) / 4;
     mpz_gcd_ui(tmp, p->m, (q < 0 ? -q : q));
@@ -1227,6 +1237,8 @@ static bool mpz_strong_lucas(mod_precompute_t *p, bool verbose = false)
     mpz_div_2exp(e, e, s);
     mpz_mul_ui(e3, e, 3);
     mpz_xor(e, e3, e);
+    mpz_set_ui(one, 1);
+    mpz_mod_to_montg(one, p);
     mpz_mod_to_montg(U, p);
     mpz_set(V, U);
 
@@ -1246,8 +1258,11 @@ static bool mpz_strong_lucas(mod_precompute_t *p, bool verbose = false)
 
         if (mpz_tstbit(e, bits))
         {
+            // NAF
             if (mpz_tstbit(e3, bits))
             {
+                // NAF + 1
+                //
                 // U_2k+1, V_2k+1
                 //
                 // U, V = (U + V) / 2, (U * d + V ) / 2
@@ -1259,6 +1274,8 @@ static bool mpz_strong_lucas(mod_precompute_t *p, bool verbose = false)
             }
             else
             {
+                // NAF - 1
+                //
                 // U_2k-1, V_2k-1
                 //
                 // U, V = (U-V)/2, 2 * Q * U - (U-V)/2
@@ -1270,8 +1287,8 @@ static bool mpz_strong_lucas(mod_precompute_t *p, bool verbose = false)
             }
         }
         mpz_mod_positive_reduce(U, tmp, p);
-        mpz_mod_fast_reduce(U, tmp, p);
         mpz_mod_positive_reduce(V, tmp, p);
+        mpz_mod_fast_reduce(U, tmp, p);
         mpz_mod_fast_reduce(V, tmp, p);
     }
     mpz_mod_slow_reduce(U, p);
@@ -1302,7 +1319,7 @@ static bool mpz_strong_lucas(mod_precompute_t *p, bool verbose = false)
     // check U(n+1) = 0
     // r = mpz_cmp_ui(U, 0) == 0;
 done:
-    mpz_clears(e, e3, tmp, U, V, 0);
+    mpz_clears(e, e3, tmp, U, V, one, 0);
 
     return r;
 }
@@ -1365,6 +1382,7 @@ static bool uint64_simple_primality(uint64_t n, bool verbose = false)
     uint64_t s = uint64_tzcnt(d);
     d >>= s++;
 
+    // check a strong base 2 PRP
     bool b = uint64_witness(n, s, d, 2);
     if (b != true)
     {
@@ -1441,15 +1459,16 @@ bool mpz_simple_primality(mpz_t n, bool verbose)
     }
 
     mod_precompute_t *pcpt = mpz_mod_precompute(n, 1, verbose);
-    bool r = true;
+    bool r = false;
 
     mpz_t md, ma;
     mpz_inits(md, ma, 0);
-    mpz_set_ui(ma, 2);
+    mpz_set_ui(ma, 2); // todo : use another base when number is known as 2 PRP
     mpz_div_2exp(md, n, 1);
     uint64_t s = mpz_scan1(md, 0);
     mpz_div_2exp(md, md, s++);
 
+    // check a strong base 2 PRP
     bool b = mpz_witness(pcpt, s, md, ma);
     mpz_clears(md, ma, 0);
     if (b != true)
@@ -1457,15 +1476,16 @@ bool mpz_simple_primality(mpz_t n, bool verbose)
         if (verbose)
         {
             printf("Number is not a 2-SPRP\n");
+            fflush(stdout);
         }
-        r = false; // composite
-        goto done;
+        goto done; // composite
     }
     else
     {
         if (verbose)
         {
             printf("Number is a 2-SPRP\n");
+            fflush(stdout);
         }
     }
 
@@ -1476,8 +1496,7 @@ bool mpz_simple_primality(mpz_t n, bool verbose)
         {
             printf("Number is a perfect square\n");
         }
-        r = false; // composite
-        goto done;
+        goto done; // composite
     }
 
     r = mpz_strong_lucas(pcpt, verbose);
@@ -1485,10 +1504,12 @@ bool mpz_simple_primality(mpz_t n, bool verbose)
     if (verbose && r == false)
     {
         printf("Number is not a Lucas-SPRP\n");
+        fflush(stdout);
     }
     if (verbose && r == true)
     {
         printf("Number is a Lucas-SPRP\n");
+        fflush(stdout);
     }
 
 done:
