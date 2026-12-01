@@ -17,6 +17,14 @@ static mpz_t stack[STACK_SIZE]; // this static data is not thread-safe
 static mpz_ptr stack_ptr = stack[0];
 static bool gmp_expr_valid = false;
 
+static unsigned long ul_log2(unsigned long t)
+{
+   // log(0) = 0
+   if (t == 0) return 0;
+   // rounded down logarithm base 2
+   return  63 - __builtin_clzll(t);
+}
+
 %}
 
 %define api.prefix {gmp_expr}
@@ -43,22 +51,55 @@ sum: factor
  | sum SUB factor { stack_ptr--; mpz_sub(stack_ptr, stack_ptr, stack_ptr+1); }
  ;
 factor: exp
- | factor MUL exp { stack_ptr--; mpz_mul(stack_ptr, stack_ptr, stack_ptr+1); }
+ | factor MUL exp { stack_ptr--; 
+                    if (mpz_sizeinbase(stack_ptr, 2) + mpz_sizeinbase(stack_ptr+1, 2) > (1ull << 36))  yyerror("multiplication overflow");  // result too large for 16GB RAM
+                    if (gmp_expr_valid)
+                    {
+                        mpz_mul(stack_ptr, stack_ptr, stack_ptr+1); 
+                    } 
+                    else
+                    {
+                        mpz_set_ui(stack_ptr, 1);
+                    }
+                  }
  | factor DIV exp { if (mpz_cmp_ui(stack_ptr, 0) == 0) yyerror("division by 0"); 
-                    stack_ptr--; mpz_fdiv_q(stack_ptr, stack_ptr, stack_ptr+1); }
+                    stack_ptr--; 
+                    if (gmp_expr_valid)
+                    {
+                    mpz_fdiv_q(stack_ptr, stack_ptr, stack_ptr+1); 
+                    }
+                    else
+                    {
+                        mpz_set_ui(stack_ptr, 1);
+                    }
+                  }
  ;
 exp: sterm 
  | sterm EXP exp { stack_ptr--;
-                  if (mpz_cmp_si(stack_ptr, 2) >= 0 || mpz_cmp_si(stack_ptr, -2) <= 0)
-                  {
-                      if (mpz_cmp_ui(stack_ptr+1, 0) < 0) yyerror("negative exponent"); 
-                  }
-                  else
-                  {
-			mpz_set_si(stack_ptr+1, mpz_cmp_ui(stack_ptr+1, 0));
-                  }
-                  if (mpz_sizeinbase(stack_ptr+1, 2) >= 64) yyerror("exponentiation overflow"); 
-                  mpz_pow_ui(stack_ptr, stack_ptr, mpz_get_ui(stack_ptr+1)); }
+                   if (mpz_cmp_si(stack_ptr, 2) >= 0 || mpz_cmp_si(stack_ptr, -2) <= 0)
+                   {
+                       if (mpz_cmp_si(stack_ptr+1, 0) < 0) yyerror("negative exponent"); 
+                       if (mpz_sizeinbase(stack_ptr+1, 2) >= 36 ) yyerror("exponent overflow"); 
+                       if (ul_log2(mpz_sizeinbase(stack_ptr, 2)) + ul_log2(mpz_get_ui(stack_ptr+1)) + 2 >= 36) yyerror("exponentation overflow");   // result too large for 16GB RAM
+                       if (gmp_expr_valid)
+                       {
+                         mpz_pow_ui(stack_ptr, stack_ptr, mpz_get_ui(stack_ptr+1)); 
+                       } 
+                       else
+                       {
+                        mpz_set_ui(stack_ptr, 1);
+                       }
+                   }
+                   else
+                   {
+	 		switch(mpz_get_si(stack_ptr)) // bases = -1,0,1, raised to the power of any signed exponent
+                        {   
+                           case -1: mpz_set_si(stack_ptr, (mpz_get_ui(stack_ptr + 1) & 1) ? -1 : 1); break;  // (-1) ^ x == 1 if x even and -1 if x odd
+                           case 0: mpz_set_si(stack_ptr, mpz_sgn(stack_ptr + 1) == 0 ? 1 : 0); break;  // 0^x == 0 except 0^0 == 1
+                           case 1: mpz_set_si(stack_ptr, 1); break;   // 1^x == 1
+                        }
+                   }
+                 }
  ;
 sterm: term
  | ADD term { }
@@ -70,10 +111,26 @@ term: INVALID { yyerror("invalid input"); }
  | OPEN_B sum CLOSE_B
  | term FACT { if (mpz_sgn(stack_ptr) < 0) yyerror("negative factorial");
                 if (mpz_sizeinbase(stack_ptr, 2) >= 29) yyerror("factorial overflow");   // 10GB RAM needed
-                mpz_fac_ui(stack_ptr, mpz_get_ui(stack_ptr)); }
+                if (gmp_expr_valid)
+                {
+                mpz_fac_ui(stack_ptr, mpz_get_ui(stack_ptr)); 
+                }
+                else
+                {
+                mpz_set_ui(stack_ptr, 1);
+                }
+              }
  | term PRIM { if (mpz_sgn(stack_ptr) < 0) yyerror("negative primorial");
                 if (mpz_sizeinbase(stack_ptr, 2) >= 33) yyerror("primorial overflow");   // 10GB ram needed
-                mpz_primorial_ui(stack_ptr, mpz_get_ui(stack_ptr)); }
+                if (gmp_expr_valid)
+                {
+                mpz_primorial_ui(stack_ptr, mpz_get_ui(stack_ptr)); 
+                }
+                else
+                {
+                mpz_set_ui(stack_ptr, 1);
+                }
+              }
  ;
 
 %%

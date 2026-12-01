@@ -1343,7 +1343,7 @@ static bool uint64_simple_primality(uint64_t n, bool verbose = false)
     {
         if (verbose)
         {
-            printf("Number is < 2, not prime\n");
+            printf("%lu is not prime\n", n);
         }
         return false;
     }
@@ -1433,7 +1433,7 @@ bool mpz_simple_primality(mpz_t n, bool verbose)
         {
             printf("Number is even\n");
         }
-        return (mpz_cmp_ui(n, 2) == 0); // even
+        return false; // even and > 2^61
     }
 
     // detects small primes, small composites

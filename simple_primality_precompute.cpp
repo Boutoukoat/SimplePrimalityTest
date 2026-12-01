@@ -140,15 +140,18 @@ struct mod_precompute_t *mpz_mod_precompute(mpz_t n, uint64_t log2a, bool verbos
     p->e = 0;
     mpz_set(p->m, n);
 
-    // check a power of 2 minus e     (e < 2^64)
-    mpz_set_ui(tmp, 1);
-    mpz_mul_2exp(tmp, tmp, p->n);
-    mpz_sub(tmp, tmp, n); // tmp = 2^n - modulus
-    p->power2me = (p->n > 128 && mpz_sgn(tmp) >= 0 && mpz_size(tmp) <= 1);
-    if (p->power2me)
+    if (!p->special_case)
     {
-        p->e = mpz_get_ui(tmp);
-        p->special_case = true;
+        // check a power of 2 minus e     (e < 2^64)
+        mpz_set_ui(tmp, 1);
+        mpz_mul_2exp(tmp, tmp, p->n);
+        mpz_sub(tmp, tmp, n); // tmp = 2^n - modulus
+        p->power2me = (p->n > 128 && mpz_sgn(tmp) >= 0 && mpz_size(tmp) <= 1);
+        if (p->power2me)
+        {
+            p->e = mpz_get_ui(tmp);
+            p->special_case = true;
+        }
     }
 
     if (!p->special_case)
