@@ -30,7 +30,7 @@ int lval;
 
 /* token declaration */
 %token <str> NUMBER
-%token OPEN_B CLOSE_B ADD SUB MUL DIV EXP INVALID
+%token OPEN_B CLOSE_B ADD SUB MUL DIV EXP FACT PRIM INVALID
 
 %%
 
@@ -45,7 +45,7 @@ sum: factor
 factor: exp
  | factor MUL exp { stack_ptr--; mpz_mul(stack_ptr, stack_ptr, stack_ptr+1); }
  | factor DIV exp { if (mpz_cmp_ui(stack_ptr, 0) == 0) yyerror("division by 0"); 
-                     stack_ptr--; mpz_fdiv_q(stack_ptr, stack_ptr, stack_ptr+1); }
+                    stack_ptr--; mpz_fdiv_q(stack_ptr, stack_ptr, stack_ptr+1); }
  ;
 exp: sterm 
  | sterm EXP exp { stack_ptr--;
@@ -66,19 +66,22 @@ sterm: term
  ;
 term: INVALID { yyerror("invalid input"); }
  | NUMBER { if (stack_ptr - stack[0] >= STACK_SIZE - 1) yyerror("expression overflow"); 
-               stack_ptr++; int v = mpz_set_str(stack_ptr, $1, 0); if (v) yyerror("invalid number representation"); }
+            stack_ptr++; int v = mpz_set_str(stack_ptr, $1, 0); if (v) yyerror("invalid number representation"); }
  | OPEN_B sum CLOSE_B
+ | term FACT { if (mpz_sgn(stack_ptr) < 0) yyerror("negative factorial");
+                if (mpz_sizeinbase(stack_ptr, 2) >= 29) yyerror("factorial overflow");   // 10GB RAM needed
+                mpz_fac_ui(stack_ptr, mpz_get_ui(stack_ptr)); }
+ | term PRIM { if (mpz_sgn(stack_ptr) < 0) yyerror("negative primorial");
+                if (mpz_sizeinbase(stack_ptr, 2) >= 33) yyerror("primorial overflow");   // 10GB ram needed
+                mpz_primorial_ui(stack_ptr, mpz_get_ui(stack_ptr)); }
  ;
 
 %%
-
-#line 1 "number.c"
 
 static int number_parse(const char *s)
 {
 	const char *YYMARKER = 0;
 
-#line 9 "<stdout>"
 {
 	char yych;
 	yych = *s;
@@ -98,9 +101,7 @@ static int number_parse(const char *s)
 yy1:
 	++s;
 yy2:
-#line 11 "number.c"
 	{ return 1; }
-#line 31 "<stdout>"
 yy3:
 	yych = *(YYMARKER = ++s);
 	switch (yych) {
@@ -137,9 +138,7 @@ yy4:
 	}
 yy5:
 	++s;
-#line 10 "number.c"
 	{ return 0; }
-#line 70 "<stdout>"
 yy6:
 	yych = *++s;
 	switch (yych) {
@@ -220,8 +219,6 @@ yy14:
 		default: goto yy7;
 	}
 }
-#line 12 "number.c"
-
 
     return 2;
 }
