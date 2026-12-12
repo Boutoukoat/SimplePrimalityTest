@@ -150,7 +150,7 @@ struct mod_precompute_t *mpz_mod_precompute(mpz_t n, bool verbose)
         p->power2m = (p->n >= 64 && mpz_sgn(tmp) > 0 && mpz_sizeinbase(tmp, 2) < p->n2);
         if (p->power2m)
         {
-	    p->s = p->n;
+            p->s = p->n;
             mpz_set(p->mb, tmp);
             p->special_case = true;
         }
@@ -165,7 +165,7 @@ struct mod_precompute_t *mpz_mod_precompute(mpz_t n, bool verbose)
         p->power2p = (p->n >= 64 && mpz_sgn(tmp) > 0 && mpz_sizeinbase(tmp, 2) < p->n2);
         if (p->power2p)
         {
-	    p->s = p->n-1;
+            p->s = p->n - 1;
             mpz_set(p->mb, tmp);
             p->special_case = true;
         }
@@ -185,15 +185,15 @@ struct mod_precompute_t *mpz_mod_precompute(mpz_t n, bool verbose)
             // the least significant half of the number is 0x000...1
             // precompute the most significant part of the number
             mpz_div_2exp(p->ma, n, s);
-	    mpz_set_ui(tmp, 1);
-	    mpz_mul_2exp(tmp, tmp, s);
+            mpz_set_ui(tmp, 1);
+            mpz_mul_2exp(tmp, tmp, s);
             p->prothp = (mpz_cmp_ui(p->ma, 2) > 0 && mpz_cmp(p->ma, tmp) < 0);
-	    if (p->prothp)
-	    {
-		p->s = s;
+            if (p->prothp)
+            {
+                p->s = s;
                 p->montg = true;
                 p->special_case = true;
-	    }
+            }
         }
     }
 
@@ -213,15 +213,15 @@ struct mod_precompute_t *mpz_mod_precompute(mpz_t n, bool verbose)
             // the least significant half of the number is 0xfff...f
             // precompute the most significant part of the number
             mpz_div_2exp(p->ma, n, p->s);
-	    mpz_add_ui(p->ma, p->ma, 1);
-	    mpz_set_ui(tmp, 1);
-	    mpz_mul_2exp(tmp, tmp, s);
+            mpz_add_ui(p->ma, p->ma, 1);
+            mpz_set_ui(tmp, 1);
+            mpz_mul_2exp(tmp, tmp, s);
             p->prothm = (mpz_cmp_ui(p->ma, 2) > 0 && mpz_cmp(p->ma, tmp) < 0);
             if (p->prothm)
             {
-	    p->s = s;
-            p->montg = true;
-            p->special_case = true;
+                p->s = s;
+                p->montg = true;
+                p->special_case = true;
             }
         }
     }
@@ -240,19 +240,19 @@ struct mod_precompute_t *mpz_mod_precompute(mpz_t n, bool verbose)
         {
             mpz_mod_2exp(p->mb, n, s);
             mpz_div_2exp(p->ma, n, s);
-	    if (mpz_cmp_ui(p->ma, 2) > 0)
-	    {
-            mpz_gcd(tmp, p->ma, n);
-            if (mpz_cmp_ui(tmp, 1) == 0 && 2 * (mpz_sizeinbase(p->ma, 2) + mpz_sizeinbase(p->mb, 2)) < p->n)
+            if (mpz_cmp_ui(p->ma, 2) > 0)
             {
-                mpz_mul(tmp, p->ma, p->ma);
-                mpz_invert(p->inv, tmp, n);
-                p->s = s;
-                p->montg = true;
-                p->gmnp = true;
-                p->special_case = true;
+                mpz_gcd(tmp, p->ma, n);
+                if (mpz_cmp_ui(tmp, 1) == 0 && 2 * (mpz_sizeinbase(p->ma, 2) + mpz_sizeinbase(p->mb, 2)) < p->n)
+                {
+                    mpz_mul(tmp, p->ma, p->ma);
+                    mpz_invert(p->inv, tmp, n);
+                    p->s = s;
+                    p->montg = true;
+                    p->gmnp = true;
+                    p->special_case = true;
+                }
             }
-	    }
         }
     }
 
@@ -274,19 +274,19 @@ struct mod_precompute_t *mpz_mod_precompute(mpz_t n, bool verbose)
             mpz_sub(p->mb, tmp, p->mb);
             mpz_div_2exp(p->ma, n, s);
             mpz_add_ui(p->ma, p->ma, 1);
-	    if (mpz_cmp_ui(p->ma, 2) > 0)
-	    {
-            mpz_gcd(tmp, p->ma, n);
-            if (mpz_cmp_ui(tmp, 1) == 0 && 2 * (mpz_sizeinbase(p->ma, 2) + mpz_sizeinbase(p->mb, 2)) < p->n)
+            if (mpz_cmp_ui(p->ma, 2) > 0)
             {
-                mpz_mul(tmp, p->ma, p->ma);
-                mpz_invert(p->inv, tmp, n);
-                p->s = s;
-                p->montg = true;
-                p->gmnm = true;
-                p->special_case = true;
+                mpz_gcd(tmp, p->ma, n);
+                if (mpz_cmp_ui(tmp, 1) == 0 && 2 * (mpz_sizeinbase(p->ma, 2) + mpz_sizeinbase(p->mb, 2)) < p->n)
+                {
+                    mpz_mul(tmp, p->ma, p->ma);
+                    mpz_invert(p->inv, tmp, n);
+                    p->s = s;
+                    p->montg = true;
+                    p->gmnm = true;
+                    p->special_case = true;
+                }
             }
-	    }
         }
     }
 
@@ -405,7 +405,7 @@ void mpz_mod_fast_reduce(mpz_t r, mpz_t tmp, struct mod_precompute_t *p)
         }
 
         // special reduction for modulus = a * 2^n - 1
-	else if (p->prothm)
+        else if (p->prothm)
         {
             // reduce the number to approx 2*n bits (Barrett reduction)
             if (mpz_sizeinbase(r, 2) > 2 * p->n + 2)
@@ -486,7 +486,6 @@ void mpz_mod_fast_reduce(mpz_t r, mpz_t tmp, struct mod_precompute_t *p)
             mpz_mul(p->x_lo, p->x_lo, p->ma);
             mpz_sub(r, p->x_lo, p->x_hi);
         }
-
     }
     else
     {
@@ -576,7 +575,7 @@ void mpz_mod_from_montg(mpz_t v, mpz_t tmp, struct mod_precompute_t *p)
         {
             mpz_mod_fast_reduce(v, tmp, p);
             mpz_mod(v, v, p->m);
-	}
+        }
         else if (p->gmnm || p->gmnp)
         {
             mpz_mul(tmp, p->ma, p->ma);
@@ -689,8 +688,8 @@ void mpz_mod_pow(mpz_t r, mpz_t a, mpz_t e, mpz_t tmp, struct mod_precompute_t *
                 }
             }
         }
-	mpz_mod_positive_reduce(r, tmp, p);
-	mpz_mod_from_montg(r, tmp, p);
+        mpz_mod_positive_reduce(r, tmp, p);
+        mpz_mod_from_montg(r, tmp, p);
         mpz_mod_slow_reduce(r, p);
         mpz_clear(b);
     }

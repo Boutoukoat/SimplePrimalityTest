@@ -15,8 +15,8 @@ struct mod_precompute_t
     mpz_t m32;         // Barrett coefficient 2^n32 mod m
     mpz_t d32;         // Barrett coefficient 2^n32 div m
     mpz_t m;           // modulus
-    mpz_t ma;           // when modulus = a * 2^s + b
-    mpz_t mb;           // when modulus = a * 2^s + b
+    mpz_t ma;          // when modulus = a * 2^s + b
+    mpz_t mb;          // when modulus = a * 2^s + b
     uint64_t s;        // when modulus = a * 2^s + b
     mpz_t inv;         // precomputed modular inverse
     mpz_t x_lo;        // used to slice the input number into 2 parts
@@ -32,7 +32,7 @@ struct mod_precompute_t
     bool power2p;      // modulus is 2^s + b
     bool gmnm;         // modulus is a * 2^s - b
     bool gmnp;         // modulus is a * 2^s + b
-    int  repunits;     // repunit sign (b^n-1)/(b-1) vs (b^n+1)/(b+1)
+    int repunits;      // repunit sign (b^n-1)/(b-1) vs (b^n+1)/(b+1)
     uint64_t repunitb; // repunit base b
     uint64_t repunitn; // repunit exponent n
 };
