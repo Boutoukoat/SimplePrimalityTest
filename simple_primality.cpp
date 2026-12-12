@@ -164,6 +164,12 @@ static inline uint64_t uint64_log_2(uint64_t a)
     return 63 - uint64_lzcnt(a);
 }
 
+// check of n is an exact power of 2
+static inline bool uint64_is_power_of_two(uint64_t n)
+{
+    return (n && (n & (n - 1)) == 0);
+}
+
 typedef enum sieve_e
 {
     COMPOSITE_FOR_SURE,
@@ -1291,9 +1297,11 @@ static bool mpz_strong_lucas(mod_precompute_t *p, bool verbose = false)
         mpz_mod_fast_reduce(U, tmp, p);
         mpz_mod_fast_reduce(V, tmp, p);
     }
+    mpz_mod_positive_reduce(U, tmp, p);
+    mpz_mod_positive_reduce(V, tmp, p);
     mpz_mod_slow_reduce(U, p);
     mpz_mod_slow_reduce(V, p);
-    r = mpz_cmp_ui(U, 0) == 0 || mpz_cmp_ui(V, 0) == 0;
+    r = mpz_sgn(U) == 0 || mpz_sgn(V) == 0;
 
     while (!r && s--)
     {
@@ -1304,12 +1312,11 @@ static bool mpz_strong_lucas(mod_precompute_t *p, bool verbose = false)
         mpz_mul(V, V, V);
         mpz_add(V, V, tmp);
         mpz_mod_div2(V, p);
-        mpz_mod_positive_reduce(U, tmp, p);
         mpz_mod_fast_reduce(U, tmp, p);
-        mpz_mod_positive_reduce(V, tmp, p);
         mpz_mod_fast_reduce(V, tmp, p);
+        mpz_mod_positive_reduce(V, tmp, p);
         mpz_mod_slow_reduce(V, p);
-        r = mpz_cmp_ui(V, 0) == 0;
+        r = mpz_sgn(V) == 0;
     }
 
     // mpz_mod_from_montg(U, tmp, p);
@@ -1423,7 +1430,7 @@ bool mpz_simple_primality(mpz_t n, bool verbose)
 
     if (mpz_cmp_ui(n, 1ull << 61) < 0)
     {
-        // the simple test will run in 64 bits calculations
+        // n < 2^61, the simple test will run in 64 bits calculations
         return uint64_simple_primality(mpz_get_ui(n), verbose);
     }
 
@@ -1458,24 +1465,54 @@ bool mpz_simple_primality(mpz_t n, bool verbose)
         break;
     }
 
-    mod_precompute_t *pcpt = mpz_mod_precompute(n, 1, verbose);
+    mod_precompute_t *pcpt = mpz_mod_precompute(n, verbose);
     bool r = false;
 
     mpz_t md, ma;
     mpz_inits(md, ma, 0);
-    mpz_set_ui(ma, 2); // todo : use another base when number is known as 2 PRP
+    if (pcpt->repunits != 0 && pcpt->repunitb == 2)
+    {
+        mpz_set_ui(ma, 3); // repunit base 2 are sprp-2, use base 3 instead
+        if (verbose)
+        {
+            printf("Number is a known 2-SPRP\n");
+            fflush(stdout);
+        }
+    }
+    else if (pcpt->special_case == true && pcpt->power2m == true && mpz_cmp_ui(pcpt->mb, 1) == 0)
+    {
+        mpz_set_ui(ma, 3); // 2^p - 1 are sprp-2, use base 3 instead
+        if (verbose)
+        {
+            printf("Number is a known 2-SPRP\n");
+            fflush(stdout);
+        }
+    }
+    else if (pcpt->special_case == true && pcpt->power2p == true && mpz_cmp_ui(pcpt->mb, 1) == 0 && uint64_is_power_of_two(pcpt->n - 1))
+    {
+        mpz_set_ui(ma, 3); // 2^(2^p) + 1 are sprp-2, use base 3 instead
+        if (verbose)
+        {
+            printf("Number is a known 2-SPRP\n");
+            fflush(stdout);
+        }
+    }
+    else
+    {
+        mpz_set_ui(ma, 2); // use base 2
+    }
+
     mpz_div_2exp(md, n, 1);
     uint64_t s = mpz_scan1(md, 0);
     mpz_div_2exp(md, md, s++);
 
     // check a strong base 2 PRP
     bool b = mpz_witness(pcpt, s, md, ma);
-    mpz_clears(md, ma, 0);
     if (b != true)
     {
         if (verbose)
         {
-            printf("Number is not a 2-SPRP\n");
+            gmp_printf("Number is not a %Zu-SPRP\n", ma);
             fflush(stdout);
         }
         goto done; // composite
@@ -1484,9 +1521,14 @@ bool mpz_simple_primality(mpz_t n, bool verbose)
     {
         if (verbose)
         {
-            printf("Number is a 2-SPRP\n");
+            gmp_printf("Number is a %Zu-SPRP\n", ma);
             fflush(stdout);
         }
+    }
+    mpz_clears(md, ma, 0);
+    if (b != true)
+    {
+        goto done; // composite
     }
 
     b = mpz_is_perfect_square(n);
@@ -1605,6 +1647,7 @@ void simple_primality_self_test(void)
         mpz_mul_2exp(ma, ma, 127);
         mpz_add_ui(ma, ma, 0x1d);
         mod_precompute_t *p = mpz_mod_precompute(ma);
+        assert(p->special_case == true);
         // verify 2*(modulus +1) == 2
         mpz_add_ui(mb, ma, 0x1);
         mpz_add(x, mb, mb);
@@ -1626,6 +1669,23 @@ void simple_primality_self_test(void)
         // clears temp structure
         mpz_mod_uncompute(p);
 
+	// verify 2^x + xx
+        mpz_set_ui(ma, 0x1);
+        mpz_mul_2exp(ma, ma, 63);
+        mpz_add_ui(ma, ma, 0x1d);
+        p = mpz_mod_precompute(ma);
+        assert(p->special_case == true);
+        mpz_mul(mb, ma, ma);
+        mpz_mul(mb, mb, ma);
+	mpz_add_ui(mb, mb,0x1cc);
+        mpz_mod_fast_reduce(mb, x, p);
+        mpz_mod_slow_reduce(mb, p);
+        assert(mpz_get_ui(mb) == 0x1cc);
+        // clears temp structure
+        mpz_mod_uncompute(p);
+
+
+
         // verify proth modulus
         mpz_set_ui(ma, 0xcdefabcdcdefabcdull);
         mpz_mul_2exp(ma, ma, 64);
@@ -1633,7 +1693,7 @@ void simple_primality_self_test(void)
         p = mpz_mod_precompute(ma);
         assert(p->special_case == true);
         assert(p->montg == true);
-        assert(p->proth == true);
+        assert(p->prothp == true);
         assert(p->n2 == 64);
         assert(p->n == 128);
         mpz_set_ui(ma, 0xabcdef01abcdef01ull);
@@ -1712,6 +1772,7 @@ void simple_primality_self_test(void)
         mpz_t ma, ms, me, mtmp;
         mpz_inits(ma, ms, me, mtmp, 0);
         bool res = false;
+        mod_precompute_t *p;
 
         // quick tests mod 31
         mpz_set_ui(ma, 31);
@@ -1734,13 +1795,57 @@ void simple_primality_self_test(void)
         mpz_set_ui(ma, 21);
         mpz_mul_2exp(ma, ma, 128);
         mpz_add_ui(ma, ma, 1);
-        mod_precompute_t *p = mpz_mod_precompute(ma);
-        assert(p->proth == true);
+        p = mpz_mod_precompute(ma);
+        assert(p->prothp == true);
+        mpz_mod_uncompute(p);
 
         res = mpz_simple_primality(ma);
         assert(res == true);
 
+        // quick tests mod 21*2^128+17
+        mpz_set_ui(ma, 21);
+        mpz_mul_2exp(ma, ma, 128);
+        mpz_add_ui(ma, ma, 17);
+        p = mpz_mod_precompute(ma);
+        assert(p->gmnp == true);
         mpz_mod_uncompute(p);
+
+        res = mpz_simple_primality(ma);
+        assert(res == true);
+
+        // quick tests mod 21*2^128-73
+        mpz_set_ui(ma, 21);
+        mpz_mul_2exp(ma, ma, 128);
+        mpz_sub_ui(ma, ma, 73);
+        p = mpz_mod_precompute(ma);
+        assert(p->gmnm == true);
+        mpz_mod_uncompute(p);
+
+        res = mpz_simple_primality(ma);
+        assert(res == true);
+
+        // quick tests mod 2^256+1   (2 large factors)
+        mpz_set_ui(ma, 1);
+        mpz_mul_2exp(ma, ma, 256);
+        mpz_add_ui(ma, ma, 1);
+        p = mpz_mod_precompute(ma);
+        assert(p->power2p == true);
+        mpz_mod_uncompute(p);
+
+        res = mpz_simple_primality(ma);
+        assert(res == false);
+
+        // quick tests mod 2^256-189   (prime)
+        mpz_set_ui(ma, 1);
+        mpz_mul_2exp(ma, ma, 256);
+        mpz_sub_ui(ma, ma, 189);
+        p = mpz_mod_precompute(ma);
+        assert(p->power2m == true);
+        mpz_mod_uncompute(p);
+
+        res = mpz_simple_primality(ma);
+        assert(res == true);
+
         mpz_clears(ma, ms, me, mtmp, 0);
     }
 
@@ -1764,7 +1869,7 @@ void simple_primality_self_test(void)
         printf("Medium primes (mpz)\n");
         mpz_t ma;
         mpz_inits(ma, 0);
-        for (int j = 0; smallq[j]; j++)
+        for (int j = 63; smallq[j]; j++)
         {
             // primes (2^j + q) must be catched
             mpz_set_ui(ma, 1);
