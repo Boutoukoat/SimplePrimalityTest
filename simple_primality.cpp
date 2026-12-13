@@ -1868,7 +1868,7 @@ void simple_primality_self_test(void)
         printf("Medium primes (mpz)\n");
         mpz_t ma;
         mpz_inits(ma, 0);
-        for (int j = 63; smallq[j]; j++)
+        for (int j = 0; smallq[j]; j++)
         {
             // primes (2^j + q) must be catched
             mpz_set_ui(ma, 1);
